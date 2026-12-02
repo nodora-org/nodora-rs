@@ -2,7 +2,8 @@ use serde_json::json;
 
 #[test]
 fn compiles_and_evaluates_a_basic_rule() {
-    let ruleset = nodora::compile(
+    let engine = nodora::Engine::new();
+    let ruleset = engine.compile(
         r#"
         rule AdultCheck {
             out is_adult = input.age >= 18
@@ -11,7 +12,7 @@ fn compiles_and_evaluates_a_basic_rule() {
     )
     .expect("compile");
 
-    let evaluator = ruleset.evaluator().expect("evaluator");
+    let evaluator = engine.evaluator(&ruleset).expect("evaluator");
 
     let adult = evaluator
         .evaluate("AdultCheck", &json!({ "age": 21 }))
@@ -26,7 +27,8 @@ fn compiles_and_evaluates_a_basic_rule() {
 
 #[test]
 fn reuses_one_evaluator_across_inputs() {
-    let ruleset = nodora::compile(
+    let engine = nodora::Engine::new();
+    let ruleset = engine.compile(
         r#"
         rule Total {
             out doubled = input.n * 2
@@ -34,7 +36,7 @@ fn reuses_one_evaluator_across_inputs() {
         "#,
     )
     .expect("compile");
-    let evaluator = ruleset.evaluator().expect("evaluator");
+    let evaluator = engine.evaluator(&ruleset).expect("evaluator");
 
     for n in 0..5 {
         let r = evaluator
@@ -46,7 +48,8 @@ fn reuses_one_evaluator_across_inputs() {
 
 #[test]
 fn emits_signals() {
-    let ruleset = nodora::compile(
+    let engine = nodora::Engine::new();
+    let ruleset = engine.compile(
         r#"
         signal Greet(name)
         rule Hello {
@@ -56,8 +59,8 @@ fn emits_signals() {
     )
     .expect("compile");
 
-    let result = ruleset
-        .evaluator()
+    let result = engine
+        .evaluator(&ruleset)
         .expect("evaluator")
         .evaluate("Hello", &json!({ "name": "world" }))
         .expect("evaluate");
@@ -69,7 +72,8 @@ fn emits_signals() {
 
 #[test]
 fn no_signal_when_condition_false() {
-    let ruleset = nodora::compile(
+    let engine = nodora::Engine::new();
+    let ruleset = engine.compile(
         r#"
         signal Alarm(level)
         rule Guard {
@@ -78,7 +82,7 @@ fn no_signal_when_condition_false() {
         "#,
     )
     .expect("compile");
-    let evaluator = ruleset.evaluator().expect("evaluator");
+    let evaluator = engine.evaluator(&ruleset).expect("evaluator");
 
     let quiet = evaluator
         .evaluate("Guard", &json!({ "hot": false }))
@@ -93,18 +97,21 @@ fn no_signal_when_condition_false() {
 
 #[test]
 fn compile_error_is_reported() {
-    let err = nodora::compile("rule Broken { out x = }").unwrap_err();
+    let err = nodora::Engine::new()
+        .compile("rule Broken { out x = }")
+        .unwrap_err();
     assert!(matches!(err, nodora::Error::Engine(_)));
 }
 
 #[test]
 fn roundtrips_ruleset_json() {
-    let ruleset = nodora::compile("rule R { out v = 1 + 2 }").expect("compile");
+    let engine = nodora::Engine::new();
+    let ruleset = engine.compile("rule R { out v = 1 + 2 }").expect("compile");
     let json = ruleset.to_json();
 
     let reloaded = nodora::Ruleset::from_json(&json).expect("reload");
-    let result = reloaded
-        .evaluator()
+    let result = engine
+        .evaluator(&reloaded)
         .expect("evaluator")
         .evaluate("R", &json!({}))
         .expect("evaluate");

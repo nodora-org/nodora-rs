@@ -10,7 +10,7 @@ permissions:
 
 env:
   GO_VERSION: "1.24.4"
-  NODORA_VERSION: "v0.3.0"
+  NODORA_VERSION: "v0.4.0"
 
 jobs:
   build-linux:
@@ -51,14 +51,26 @@ jobs:
           go mod init nodora-native-build
           go get "nodora.org/nodora/bridge@${NODORA_VERSION}"
           go build -buildmode=c-archive \
-            -ldflags "-X nodora.org/nodora.Version=${NODORA_VERSION}" \
+            -ldflags "-X nodora.org/nodora.version=${NODORA_VERSION}" \
             -o "$GITHUB_WORKSPACE/dist/libnodora-${{ matrix.target }}.a" \
             nodora.org/nodora/bridge
 
       - name: Checksum
         working-directory: dist
         run: |
+          rm -f *.h # the C header Go generates: the crate declares the functions itself
           sha256sum "libnodora-${{ matrix.target }}.a" | awk '{print $1}' > "libnodora-${{ matrix.target }}.a.sha256"
+
+      - name: Install Rust
+        run: |
+          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Test against the archive
+        run: |
+          mkdir -p prebuilt
+          cp "dist/libnodora-${{ matrix.target }}.a" prebuilt/libnodora.a
+          NODORA_PREBUILT_DIR="$PWD/prebuilt" cargo test
 
       - uses: actions/upload-artifact@v4
         with:
@@ -68,15 +80,17 @@ jobs:
 
   build-macos:
     name: ${{ matrix.target }}
-    runs-on: macos-15
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - target: x86_64-apple-darwin
+            os: macos-15-intel # not cross-compiled, so that it can be tested
             goarch: amd64
             deployment: "10.15"
           - target: aarch64-apple-darwin
+            os: macos-15
             goarch: arm64
             deployment: "11.0"
     steps:
@@ -98,14 +112,23 @@ jobs:
           go mod init nodora-native-build
           go get "nodora.org/nodora/bridge@${NODORA_VERSION}"
           go build -buildmode=c-archive \
-            -ldflags "-X nodora.org/nodora.Version=${NODORA_VERSION}" \
+            -ldflags "-X nodora.org/nodora.version=${NODORA_VERSION}" \
             -o "$GITHUB_WORKSPACE/dist/libnodora-${{ matrix.target }}.a" \
             nodora.org/nodora/bridge
 
       - name: Checksum
         working-directory: dist
         run: |
+          rm -f *.h # the C header Go generates: the crate declares the functions itself
           shasum -a 256 "libnodora-${{ matrix.target }}.a" | awk '{print $1}' > "libnodora-${{ matrix.target }}.a.sha256"
+
+      - name: Test against the archive
+        env:
+          MACOSX_DEPLOYMENT_TARGET: ${{ matrix.deployment }}
+        run: |
+          mkdir -p prebuilt
+          cp "dist/libnodora-${{ matrix.target }}.a" prebuilt/libnodora.a
+          NODORA_PREBUILT_DIR="$PWD/prebuilt" cargo test
 
       - uses: actions/upload-artifact@v4
         with:
@@ -113,9 +136,58 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  build-windows:
+    name: x86_64-pc-windows-gnu
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: x86_64-pc-windows-gnu
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+
+      - name: Build c-archive
+        env:
+          CGO_ENABLED: "1"
+          GOOS: windows
+          GOARCH: amd64
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          work="$(mktemp -d)"
+          cd "$work"
+          go mod init nodora-native-build
+          go get "nodora.org/nodora/bridge@${NODORA_VERSION}"
+          go build -buildmode=c-archive \
+            -ldflags "-X nodora.org/nodora.version=${NODORA_VERSION}" \
+            -o "$GITHUB_WORKSPACE/dist/libnodora-${TARGET}.a" \
+            nodora.org/nodora/bridge
+
+      - name: Checksum
+        working-directory: dist
+        run: |
+          rm -f *.h # the C header Go generates: the crate declares the functions itself
+          sha256sum "libnodora-${TARGET}.a" | awk '{print $1}' > "libnodora-${TARGET}.a.sha256"
+
+      - name: Test against the archive
+        run: |
+          rustup target add "$TARGET"
+          mkdir -p prebuilt
+          cp "dist/libnodora-${TARGET}.a" prebuilt/libnodora.a
+          NODORA_PREBUILT_DIR="$PWD/prebuilt" cargo test --target "$TARGET"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.TARGET }}
+          path: dist/*
+          if-no-files-found: error
+
   release:
     name: attach to release
-    needs: [build-linux, build-macos]
+    needs: [build-linux, build-macos, build-windows]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
     steps:

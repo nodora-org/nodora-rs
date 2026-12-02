@@ -10,7 +10,7 @@ const DEFAULT_BASE_URL: &str = "https://github.com/nodora-org/nodora-rs/releases
 
 /// Core module version the bridge is built from when compiling from source.
 /// Override with the NODORA_VERSION env var.
-const NODORA_CORE_VERSION: &str = "v0.3.0";
+const NODORA_CORE_VERSION: &str = "v0.4.0";
 
 fn main() {
     if env::var_os("DOCS_RS").is_some() {
@@ -26,6 +26,14 @@ fn main() {
 
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
     let target = env::var("TARGET").unwrap();
+
+    // Go builds the engine with MinGW, whose archives the MSVC linker cannot link.
+    if target.contains("windows") && !target.contains("gnu") {
+        panic!(
+            "target `{target}` is not supported: on Windows, use the GNU toolchain \
+             (for example `x86_64-pc-windows-gnu`)"
+        );
+    }
 
     let lib = out_dir.join("libnodora.a");
 
@@ -63,6 +71,14 @@ fn main() {
 fn emit_link_flags(lib_dir: &Path, target: &str) {
     println!("cargo:rustc-link-search=native={}", lib_dir.display());
     println!("cargo:rustc-link-lib=static=nodora");
+
+    if target.contains("windows") {
+        // what the Go runtime imports
+        for lib in ["ws2_32", "winmm", "ntdll", "userenv", "bcrypt", "advapi32"] {
+            println!("cargo:rustc-link-lib=dylib={lib}");
+        }
+        return;
+    }
 
     println!("cargo:rustc-link-lib=dylib=pthread");
     if target.contains("linux") {
