@@ -107,10 +107,7 @@ fn serializes_results() {
 
     let engine = engine_with(|_| Ok(Score { value: 7, reasons: vec!["new"] }));
     assert_eq!(eval(&engine, "host::f()").unwrap(), Some(json!({ "value": 7, "reasons": ["new"] })));
-    // Not `host::f().value`: the engine cannot load what that compiles to (v0.4.0).
-    let ruleset = engine.compile("rule R {\n score = host::f()\n out r = score.value + 1\n }").unwrap();
-    let result = engine.evaluator(&ruleset).unwrap().evaluate("R", &json!({})).unwrap();
-    assert_eq!(result.outputs["r"], json!(8));
+    assert_eq!(eval(&engine, "host::f().value + 1").unwrap(), Some(json!(8)));
 
     let engine = engine_with(|_| Ok(None::<i32>));
     assert_eq!(eval(&engine, "host::f()").unwrap(), Some(Value::Null));
