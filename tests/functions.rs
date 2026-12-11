@@ -45,16 +45,21 @@ fn eval(engine: &Engine, expression: &str) -> nodora::Result<Option<Value>> {
 fn calls_functions() {
     let engine = Engine::new();
     engine
-        .register(ADD(), |args| {
-            Ok(args.get::<f64>(0)? + args.get::<f64>(1)?)
-        })
+        .register(ADD(), |args| Ok(args.get::<f64>(0)? + args.get::<f64>(1)?))
         .unwrap()
         .register(FunctionSpec::new("", "answer"), |_| Ok(42))
         .unwrap();
 
-    let r = run(&engine, "host::add(input.x, input.y)", json!({ "x": 1.5, "y": 2 }));
+    let r = run(
+        &engine,
+        "host::add(input.x, input.y)",
+        json!({ "x": 1.5, "y": 2 }),
+    );
     assert_eq!(r.unwrap(), Some(json!(3.5)));
-    assert_eq!(eval(&engine, "host::add(host::add(1, 2), 3)").unwrap(), Some(json!(6)));
+    assert_eq!(
+        eval(&engine, "host::add(host::add(1, 2), 3)").unwrap(),
+        Some(json!(6))
+    );
     assert_eq!(eval(&engine, "answer()").unwrap(), Some(json!(42)));
 }
 
@@ -94,7 +99,10 @@ fn converts_arguments() {
         assert_eq!(args.get::<Option<String>>(1)?, None);
         Ok(list.join("-"))
     });
-    assert_eq!(eval(&engine, r#"host::f(["a", "b"])"#).unwrap(), Some(json!("a-b")));
+    assert_eq!(
+        eval(&engine, r#"host::f(["a", "b"])"#).unwrap(),
+        Some(json!("a-b"))
+    );
 }
 
 #[test]
@@ -105,16 +113,30 @@ fn serializes_results() {
         reasons: Vec<&'static str>,
     }
 
-    let engine = engine_with(|_| Ok(Score { value: 7, reasons: vec!["new"] }));
-    assert_eq!(eval(&engine, "host::f()").unwrap(), Some(json!({ "value": 7, "reasons": ["new"] })));
-    assert_eq!(eval(&engine, "host::f().value + 1").unwrap(), Some(json!(8)));
+    let engine = engine_with(|_| {
+        Ok(Score {
+            value: 7,
+            reasons: vec!["new"],
+        })
+    });
+    assert_eq!(
+        eval(&engine, "host::f()").unwrap(),
+        Some(json!({ "value": 7, "reasons": ["new"] }))
+    );
+    assert_eq!(
+        eval(&engine, "host::f().value + 1").unwrap(),
+        Some(json!(8))
+    );
 
     let engine = engine_with(|_| Ok(None::<i32>));
     assert_eq!(eval(&engine, "host::f()").unwrap(), Some(Value::Null));
 
     let engine = engine_with(|_| Ok(Undefined));
     assert_eq!(eval(&engine, "host::f()").unwrap(), None);
-    assert_eq!(eval(&engine, "is_defined(host::f())").unwrap(), Some(json!(false)));
+    assert_eq!(
+        eval(&engine, "is_defined(host::f())").unwrap(),
+        Some(json!(false))
+    );
 }
 
 #[test]
@@ -137,7 +159,9 @@ fn not_called_while_compiling() {
     engine
         .register(ADD(), move |_| Ok(c.fetch_add(1, Ordering::SeqCst)))
         .unwrap();
-    engine.compile("rule R { out r = host::add(1, 2) }").unwrap();
+    engine
+        .compile("rule R { out r = host::add(1, 2) }")
+        .unwrap();
     assert_eq!(calls.load(Ordering::SeqCst), 0);
 }
 
@@ -157,8 +181,13 @@ fn errors_fail_the_evaluation() {
     }
 
     // not carried over to an unrelated failure
-    let evaluator = engine.evaluator(&engine.compile("rule R { out v = 1 }").unwrap()).unwrap();
-    assert!(matches!(evaluator.evaluate("Missing", &json!({})), Err(Error::Engine(_))));
+    let evaluator = engine
+        .evaluator(&engine.compile("rule R { out v = 1 }").unwrap())
+        .unwrap();
+    assert!(matches!(
+        evaluator.evaluate("Missing", &json!({})),
+        Err(Error::Engine(_))
+    ));
 
     let engine = engine_with(|_| Err::<i32, _>("too large".into()));
     let err = eval(&engine, "host::f()").unwrap_err();
@@ -190,7 +219,9 @@ fn functions_may_evaluate() {
         })
         .unwrap();
     engine
-        .register(FunctionSpec::new("host", "fails"), |_| Err::<i32, _>(Boom.into()))
+        .register(FunctionSpec::new("host", "fails"), |_| {
+            Err::<i32, _>(Boom.into())
+        })
         .unwrap();
     let e = weak.clone();
     engine
@@ -207,7 +238,10 @@ fn functions_may_evaluate() {
         .unwrap();
 
     assert_eq!(eval(&engine, "host::nested()").unwrap(), Some(json!(42)));
-    assert_eq!(eval(&engine, "host::recovers()").unwrap(), Some(json!("recovered")));
+    assert_eq!(
+        eval(&engine, "host::recovers()").unwrap(),
+        Some(json!("recovered"))
+    );
     match eval(&engine, "host::rethrows()") {
         Err(Error::Function { source, .. }) => match source.downcast_ref::<Error>() {
             Some(Error::Function { source, .. }) => assert!(source.is::<Boom>()),
@@ -220,15 +254,29 @@ fn functions_may_evaluate() {
 #[test]
 fn type_checks_calls() {
     let spec = FunctionSpec::new("host", "f")
-        .arg("a", Type::array(Type::Union(vec![Type::String, Type::Number])))
+        .arg(
+            "a",
+            Type::array(Type::Union(vec![Type::String, Type::Number])),
+        )
         .optional_arg("b", Type::Bool)
         .returns(Type::String);
     let engine = Engine::new();
     engine.register(spec, |_| Ok("ok")).unwrap();
 
-    assert_eq!(eval(&engine, r#"host::f(["a", 1])"#).unwrap(), Some(json!("ok")));
-    assert_eq!(eval(&engine, "host::f([], true)").unwrap(), Some(json!("ok")));
-    for bad in ["host::f()", r#"host::f("a")"#, "host::f([], 1)", "host::f([]) + 1"] {
+    assert_eq!(
+        eval(&engine, r#"host::f(["a", 1])"#).unwrap(),
+        Some(json!("ok"))
+    );
+    assert_eq!(
+        eval(&engine, "host::f([], true)").unwrap(),
+        Some(json!("ok"))
+    );
+    for bad in [
+        "host::f()",
+        r#"host::f("a")"#,
+        "host::f([], 1)",
+        "host::f([]) + 1",
+    ] {
         assert!(eval(&engine, bad).is_err(), "{bad}");
     }
     assert_eq!(
@@ -242,9 +290,24 @@ fn rejects_invalid_registrations() {
     let engine = Engine::new();
     engine.register(ADD(), |_| Ok(1)).unwrap();
     assert!(engine.register(ADD(), |_| Ok(2)).is_err());
-    assert!(engine.register(FunctionSpec::new("math", "abs"), |_| Ok(2)).is_err());
-    assert!(engine.register(FunctionSpec::new("", ""), |_| Ok(2)).is_err());
-    assert!(engine.register(FunctionSpec::new("host", "g").returns(Type::Union(vec![])), |_| Ok(2)).is_err());
+    assert!(
+        engine
+            .register(FunctionSpec::new("math", "abs"), |_| Ok(2))
+            .is_err()
+    );
+    assert!(
+        engine
+            .register(FunctionSpec::new("", ""), |_| Ok(2))
+            .is_err()
+    );
+    assert!(
+        engine
+            .register(
+                FunctionSpec::new("host", "g").returns(Type::Union(vec![])),
+                |_| Ok(2)
+            )
+            .is_err()
+    );
     assert_eq!(eval(&engine, "host::add(1, 1)").unwrap(), Some(json!(1)));
 }
 
@@ -256,7 +319,10 @@ fn engines_are_isolated() {
     assert_eq!(eval(&a, "host::f()").unwrap(), Some(json!("a")));
     assert_eq!(eval(&b, "host::f()").unwrap(), Some(json!("b")));
     let err = eval(&none, "host::f()").unwrap_err();
-    assert!(err.to_string().contains("undefined function 'host::f'"), "{err}");
+    assert!(
+        err.to_string().contains("undefined function 'host::f'"),
+        "{err}"
+    );
     assert_eq!(eval(&none, "math::abs(-1)").unwrap(), Some(json!(1)));
 }
 
@@ -266,18 +332,31 @@ fn evaluating_engine_provides_the_functions() {
     let fake = engine_with(|_| Ok("fake"));
     let ruleset = real.compile("rule R { out r = host::f() }").unwrap();
     let a = real.evaluator(&ruleset).unwrap();
-    let b = fake.evaluator(&Ruleset::from_json(&ruleset.to_json()).unwrap()).unwrap();
-    assert_eq!(a.evaluate("R", &json!({})).unwrap().outputs["r"], json!("real"));
-    assert_eq!(b.evaluate("R", &json!({})).unwrap().outputs["r"], json!("fake"));
+    let b = fake
+        .evaluator(&Ruleset::from_json(&ruleset.to_json()).unwrap())
+        .unwrap();
+    assert_eq!(
+        a.evaluate("R", &json!({})).unwrap().outputs["r"],
+        json!("real")
+    );
+    assert_eq!(
+        b.evaluate("R", &json!({})).unwrap().outputs["r"],
+        json!("fake")
+    );
 }
 
 #[test]
 fn evaluators_outlive_their_engine() {
     let evaluator = {
         let engine = engine_with(|_| Ok("ok"));
-        engine.evaluator(&engine.compile("rule R { out r = host::f() }").unwrap()).unwrap()
+        engine
+            .evaluator(&engine.compile("rule R { out r = host::f() }").unwrap())
+            .unwrap()
     };
-    assert_eq!(evaluator.evaluate("R", &json!({})).unwrap().outputs["r"], json!("ok"));
+    assert_eq!(
+        evaluator.evaluate("R", &json!({})).unwrap().outputs["r"],
+        json!("ok")
+    );
 }
 
 #[test]
@@ -285,7 +364,9 @@ fn functions_are_dropped_with_the_engine_and_its_evaluators() {
     let payload = Arc::new(());
     let p = Arc::clone(&payload);
     let engine = engine_with(move |_| Ok(Arc::strong_count(&p)));
-    let evaluator = engine.evaluator(&engine.compile("rule R { out r = host::f() }").unwrap()).unwrap();
+    let evaluator = engine
+        .evaluator(&engine.compile("rule R { out r = host::f() }").unwrap())
+        .unwrap();
     drop(engine);
     assert_eq!(Arc::strong_count(&payload), 2);
     assert!(evaluator.evaluate("R", &json!({})).is_ok());
@@ -305,7 +386,9 @@ fn calls_functions_concurrently() {
             Ok(a + b)
         })
         .unwrap();
-    let ruleset = engine.compile("rule R { out r = host::add(input.a, input.b) }").unwrap();
+    let ruleset = engine
+        .compile("rule R { out r = host::add(input.a, input.b) }")
+        .unwrap();
     let evaluator = Arc::new(engine.evaluator(&ruleset).unwrap());
 
     let threads: Vec<_> = (0..16)
@@ -327,8 +410,12 @@ fn calls_functions_concurrently() {
                     }
                     if b % 500 == 0 {
                         let name = format!("f{a}_{b}");
-                        engine.register(FunctionSpec::new("host", &name), |_| Ok(())).unwrap();
-                        engine.compile(&format!("rule R {{ out r = host::{name}() }}")).unwrap();
+                        engine
+                            .register(FunctionSpec::new("host", &name), |_| Ok(()))
+                            .unwrap();
+                        engine
+                            .compile(&format!("rule R {{ out r = host::{name}() }}"))
+                            .unwrap();
                     }
                 }
             })

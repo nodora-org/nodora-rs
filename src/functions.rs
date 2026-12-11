@@ -197,7 +197,9 @@ pub(crate) struct FunctionTable {
 impl fmt::Debug for FunctionTable {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let count = self.entries.lock().map(|e| e.len()).unwrap_or(0);
-        f.debug_struct("FunctionTable").field("functions", &count).finish()
+        f.debug_struct("FunctionTable")
+            .field("functions", &count)
+            .finish()
     }
 }
 
@@ -254,8 +256,8 @@ pub(crate) fn with_failures<T>(evaluation: impl FnOnce() -> Result<T>) -> Result
 
 /// Called by the engine for every custom function. Nothing may unwind out of it.
 pub(crate) extern "C" fn call_host(fn_id: c_longlong, args: *const c_char) -> *mut c_char {
-    let response = panic::catch_unwind(AssertUnwindSafe(|| invoke(fn_id, args)))
-        .unwrap_or_else(|payload| {
+    let response =
+        panic::catch_unwind(AssertUnwindSafe(|| invoke(fn_id, args))).unwrap_or_else(|payload| {
             FAILURE.with(|f| *f.borrow_mut() = Some(Failure::Panic(payload)));
             error_response("function panicked")
         });

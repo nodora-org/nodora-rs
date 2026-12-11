@@ -63,6 +63,25 @@ let ruleset = nodora::Ruleset::from_json(ruleset_json)?;
 # Ok::<(), nodora::Error>(())
 ```
 
+### Input schemas
+
+A rule can declare the shape of its input with a schema (`rule R for T`). Pass
+the schema sources to `compile_with_schemas`, as `(name, source)` pairs:
+
+```rust
+let engine = nodora::Engine::new();
+let ruleset = engine.compile_with_schemas(r#"
+    rule AdultCheck for Applicant {
+        out is_adult = input.age >= 18
+    }
+"#, [("app.schema", "Applicant { age: number, name: string }")])?;
+# Ok::<(), nodora::Error>(())
+```
+
+A rule that reads a field the schema does not declare fails to compile, and
+`evaluate` returns an error when a required field is missing or has the wrong
+type. Extra fields in the input are allowed.
+
 ### Custom functions
 
 Rules can call functions implemented in Rust:
@@ -116,6 +135,7 @@ without recompiling it.
 | Item                                                    | Purpose                                    |
 | ------------------------------------------------------- | ------------------------------------------ |
 | `Engine::compile(src) -> Ruleset`                       | Compile Nodora source to a ruleset.        |
+| `Engine::compile_with_schemas(src, schemas) -> Ruleset` | Compile with input schemas.                |
 | `Engine::evaluator(&ruleset) -> Evaluator`              | Build a reusable evaluator.                |
 | `Engine::register(spec, function)`                      | Register a custom function.                |
 | `FunctionSpec`, `Type`                                  | Describe a custom function.                |

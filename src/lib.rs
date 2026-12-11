@@ -20,8 +20,8 @@ use serde_json::Value;
 
 mod functions;
 
-pub use functions::{Args, BoxError, FunctionSpec, Type, Undefined};
 use functions::FunctionTable;
+pub use functions::{Args, BoxError, FunctionSpec, Type, Undefined};
 
 mod ffi {
     use super::{c_char, c_longlong};
@@ -38,6 +38,11 @@ mod ffi {
             cb: HostFn,
         ) -> *mut c_char;
         pub fn NodoraEngineCompile(engine: c_longlong, src: *const c_char) -> *mut c_char;
+        pub fn NodoraEngineCompileWithSchemas(
+            engine: c_longlong,
+            src: *const c_char,
+            schemas_json: *const c_char,
+        ) -> *mut c_char;
         pub fn NodoraEngineNewEvaluator(
             engine: c_longlong,
             ruleset_json: *const c_char,
@@ -104,6 +109,28 @@ impl Engine {
     pub fn compile(&self, src: &str) -> Result<Ruleset> {
         let src = CString::new(src)?;
         let data = call(|| unsafe { ffi::NodoraEngineCompile(self.id, src.as_ptr()) })?;
+        Ok(Ruleset { value: data })
+    }
+
+    /// Compiles Nodora source with the schemas its rules declare their input with
+    /// (`rule R for Applicant { ... }`). `schemas` are `(name, source)` pairs.
+    pub fn compile_with_schemas<N, S>(
+        &self,
+        src: &str,
+        schemas: impl IntoIterator<Item = (N, S)>,
+    ) -> Result<Ruleset>
+    where
+        N: AsRef<str>,
+        S: AsRef<str>,
+    {
+        let src = CString::new(src)?;
+        let schemas_json = schemas_json(schemas).map(CString::new).transpose()?;
+        let schemas_ptr = schemas_json
+            .as_ref()
+            .map_or(std::ptr::null(), |s| s.as_ptr());
+        let data = call(|| unsafe {
+            ffi::NodoraEngineCompileWithSchemas(self.id, src.as_ptr(), schemas_ptr)
+        })?;
         Ok(Ruleset { value: data })
     }
 
@@ -250,6 +277,29 @@ impl Drop for Evaluator {
     fn drop(&mut self) {
         unsafe { ffi::NodoraDestroyEvaluator(self.id) }
     }
+}
+
+/// Encodes schemas as a JSON object, keeping their order, or `None` if there are
+/// none.
+fn schemas_json<N, S>(schemas: impl IntoIterator<Item = (N, S)>) -> Option<String>
+where
+    N: AsRef<str>,
+    S: AsRef<str>,
+{
+    let mut json = String::from("{");
+    for (name, source) in schemas {
+        if json.len() > 1 {
+            json.push(',');
+        }
+        json.push_str(&Value::from(name.as_ref()).to_string());
+        json.push(':');
+        json.push_str(&Value::from(source.as_ref()).to_string());
+    }
+    if json.len() == 1 {
+        return None;
+    }
+    json.push('}');
+    Some(json)
 }
 
 /// invokes an FFI function that returns a `{"data": ...}` / `{"error": ...}`
