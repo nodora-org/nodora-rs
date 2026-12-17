@@ -10,7 +10,7 @@ permissions:
 
 env:
   GO_VERSION: "1.24.4"
-  NODORA_VERSION: "v0.7.0"
+  NODORA_VERSION: "v0.7.1"
 
 jobs:
   build-linux:
@@ -88,9 +88,9 @@ jobs:
           - target: x86_64-apple-darwin
             os: macos-15-intel # not cross-compiled, so that it can be tested
             goarch: amd64
-            deployment: "10.15"
+            deployment: "11.0" # Go 1.24 supports macOS 11 and later
           - target: aarch64-apple-darwin
-            os: macos-15
+            os: macos-26
             goarch: arm64
             deployment: "11.0"
     steps:
